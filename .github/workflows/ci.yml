@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# aiku-mcp builds on @aiku/core from aiku-cli. In aiku-page both sit under tools/ in one pnpm
+# workspace; here the two repos are checked out side by side and joined the same way.
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: aiku-mcp
+      - uses: actions/checkout@v4
+        with:
+          repository: AIKU-Official/aiku-cli
+          path: aiku-cli
+      - name: Join aiku-mcp and aiku-cli in one workspace
+        run: |
+          echo '{ "name": "aiku-mcp-ci", "private": true, "packageManager": "pnpm@11.1.0" }' > package.json
+          printf 'packages:\n  - aiku-cli/packages/*\n  - aiku-mcp\nallowBuilds:\n  esbuild: true\n' > pnpm-workspace.yaml
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: aiku-mcp/.nvmrc
+      # The lockfile lives in aiku-page, which pins exact versions; this check resolves afresh.
+      - run: pnpm install --no-frozen-lockfile
+      - run: pnpm --filter @aiku/mcp typecheck
+      - run: pnpm --filter @aiku/mcp test
+      - run: pnpm --filter @aiku/mcp build
+      - run: pnpm exec prettier --check .
+        working-directory: aiku-mcp

@@ -1,0 +1,32 @@
+{
+  "name": "@aiku/mcp",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AIKU's operations as MCP tools, generated from the @aiku/core catalog.",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "dev:http": "tsx src/serve.ts",
+    "dev:stdio": "tsx src/stdio.ts",
+    "typecheck": "tsc --noEmit -p .",
+    "test": "vitest run",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "dependencies": {
+    "@aiku/core": "workspace:*",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "zod": "^4.6.5"
+  },
+  "devDependencies": {
+    "@types/node": "^24.13.6",
+    "esbuild": "^0.28.2",
+    "prettier": "^3.9.9",
+    "tsx": "^4.23.15",
+    "typescript": "^5",
+    "vitest": "^5.0.1"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}
