@@ -1,4 +1,4 @@
-import { defineCatalog, defineOp, type Op } from "@aiku/core";
+import { catalog, defineCatalog, defineOp, OpError, type Op } from "@aiku/core";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { connect } from "./test-client";
@@ -76,13 +76,13 @@ describe("registerCatalog", () => {
     const client = await connect({
       ops,
       run: async () => {
-        throw new Error("권한이 없습니다.");
+        throw new OpError("OPS_FORBIDDEN", "권한이 없습니다.");
       },
     });
     const result = await client.callTool({ name: "members_find", arguments: { query: "김" } });
     expect(result).toMatchObject({
       isError: true,
-      content: [{ type: "text", text: "권한이 없습니다." }],
+      content: [{ type: "text", text: "OPS_FORBIDDEN: 권한이 없습니다." }],
     });
   });
 });
@@ -91,5 +91,16 @@ describe("toolDescription", () => {
   it("says that a high-risk operation is only a proposal", () => {
     expect(toolDescription(ops[1])).toContain("aiku.kr에서 임원이 직접");
     expect(toolDescription(ops[0])).not.toContain("aiku.kr에서 임원이 직접");
+  });
+});
+
+describe("the AIKU catalog", () => {
+  it("becomes one tool per operation next to ping", async () => {
+    const client = await connect({ ops: catalog, run: async () => null });
+    const { tools } = await client.listTools();
+    expect(tools.map((tool) => tool.name).sort()).toEqual(
+      ["ping", ...catalog.map((op) => op.toolName)].sort(),
+    );
+    expect(tools.every((tool) => tool.annotations?.readOnlyHint)).toBe(true);
   });
 });

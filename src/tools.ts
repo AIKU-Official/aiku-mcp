@@ -1,4 +1,4 @@
-import type { Op } from "@aiku/core";
+import { toOpError, type Op } from "@aiku/core";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 
@@ -45,7 +45,10 @@ export function registerCatalog(server: McpServer, ops: readonly Op[], run: RunO
           const result = await run(op, args as Record<string, unknown>);
           return textResult(JSON.stringify(result, null, 2));
         } catch (error) {
-          return textResult(error instanceof Error ? error.message : String(error), true);
+          // "OPS_AMBIGUOUS: …" tells the agent whether to ask the person, fix the
+          // arguments or stop.
+          const refusal = toOpError(error);
+          return textResult(`${refusal.code}: ${refusal.message}`, true);
         }
       },
     );

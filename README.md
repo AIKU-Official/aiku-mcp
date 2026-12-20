@@ -28,12 +28,25 @@ pnpm --filter @aiku/mcp build       # dist/stdio.mjs 와 .vercel/output
 pnpm --filter @aiku/mcp dev:http    # http://localhost:3333/mcp
 ```
 
-stdio 서버를 MCP 클라이언트에 등록하는 예(Claude Code의 `.mcp.json`):
+stdio 서버는 두 값이 있으면 카탈로그의 연산을 로컬 Supabase 스택에서 실행합니다. 둘 다 환경변수로 주거나,
+aiku-page 루트의 `.env.agent.local`(`pnpm db:agent:local`이 만듦)에 적어 두면 찾아 읽습니다.
+
+- `AIKU_AGENT_DB_URL`: `aiku_agent` 역할로 붙는 로컬 DB 주소. 로컬(127.0.0.1) 주소만 받습니다.
+- `AIKU_ACTOR`: 누구의 권한으로 실행할지, 회원 id. 지금은 현재 기수 임원만 허락됩니다.
+
+둘 중 하나라도 없으면 `ping`만 내놓고, 이유를 stderr에 적습니다. 거절은 도구 오류로 돌아오며 `OPS_FORBIDDEN:`,
+`OPS_AMBIGUOUS:`처럼 코드로 시작합니다.
+
+MCP 클라이언트에 등록하는 예(Claude Code의 `.mcp.json`, aiku-page 루트에서):
 
 ```json
 {
   "mcpServers": {
-    "aiku": { "command": "node", "args": ["tools/aiku-mcp/dist/stdio.mjs"] }
+    "aiku": {
+      "command": "node",
+      "args": ["tools/aiku-mcp/dist/stdio.mjs"],
+      "env": { "AIKU_ACTOR": "<내 회원 id>" }
+    }
   }
 }
 ```
