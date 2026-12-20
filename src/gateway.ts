@@ -1,0 +1,284 @@
+// The client for AIKU's HTTP gateway on aiku.kr. The MCP server never reaches the database:
+// it lists operations with `GET /api/ops` and runs one with `POST /api/ops/{name}`, sending the
+// signed-in member's bearer token. The gateway and the database decide what that member may do.
+import { createHash } from "node:crypto";
+import { z } from "zod";
+
+export type Risk = "read" | "low" | "high";
+
+/** One operation as `GET /api/ops` describes it. */
+export type GatewayOperation = {
+  name: string;
+  toolName: string;
+  command: string[];
+  summary: string;
+  capability: string;
+  risk: Risk;
+  allowed: boolean;
+  examples: string[];
+  /** JSON Schema of the arguments object. */
+  input: Record<string, unknown>;
+};
+
+export type Actor = { id: string; name: string; generation: string; level: string };
+
+export type Catalog = { actor: Actor; operations: GatewayOperation[] };
+
+/** The error codes the gateway answers with, plus what this client says when it cannot reach it. */
+export type GatewayErrorCode =
+  | "OPS_FORBIDDEN"
+  | "OPS_NOT_FOUND"
+  | "OPS_AMBIGUOUS"
+  | "OPS_INVALID_ARGS"
+  | "OPS_UNAVAILABLE"
+  | "UNAUTHENTICATED"
+  | (string & {});
+
+export class GatewayError extends Error {
+  constructor(
+    readonly code: GatewayErrorCode,
+    readonly detail: string,
+    readonly status?: number,
+  ) {
+    super(`${code}: ${detail}`);
+    this.name = "GatewayError";
+  }
+}
+
+/**
+ * Hands out the bearer token for the next request. Called again with the token the gateway
+ * just refused (`stale`), it may return a fresh one, and the request is tried once more.
+ */
+export type TokenSource = (stale?: string) => Promise<string>;
+
+export type GatewayOptions = {
+  baseUrl: string;
+  token: TokenSource;
+  fetch?: typeof fetch;
+  /** Keeps each token's last catalog with its ETag, so a repeat listing costs a 304. */
+  cache?: CatalogCache;
+  timeoutMs?: number;
+};
+
+export type Gateway = {
+  catalog(): Promise<Catalog>;
+  operations(): Promise<GatewayOperation[]>;
+  call(name: string, args: Record<string, unknown>): Promise<unknown>;
+};
+
+const OperationSchema = z.object({
+  name: z.string().min(1),
+  toolName: z.string().min(1),
+  command: z.array(z.string()).default([]),
+  summary: z.string(),
+  capability: z.string().default(""),
+  risk: z.enum(["read", "low", "high"]),
+  allowed: z.boolean(),
+  examples: z.array(z.string()).default([]),
+  input: z.record(z.string(), z.unknown()),
+});
+
+const CatalogSchema = z.object({
+  actor: z.object({
+    id: z.string(),
+    name: z.string(),
+    generation: z.string().default(""),
+    level: z.string(),
+  }),
+  operations: z.array(z.unknown()),
+});
+
+const ErrorBodySchema = z.object({
+  error: z.object({ code: z.string().min(1), detail: z.string().default("") }),
+});
+
+/** The code a bare HTTP status stands for, when the body does not say. */
+function codeForStatus(status: number): GatewayErrorCode {
+  switch (status) {
+    case 400:
+      return "OPS_INVALID_ARGS";
+    case 401:
+      return "UNAUTHENTICATED";
+    case 403:
+      return "OPS_FORBIDDEN";
+    case 404:
+      return "OPS_NOT_FOUND";
+    case 409:
+      return "OPS_AMBIGUOUS";
+    default:
+      return "OPS_UNAVAILABLE";
+  }
+}
+
+async function errorFrom(response: Response): Promise<GatewayError> {
+  let body: unknown;
+  try {
+    body = await response.json();
+  } catch {
+    body = undefined;
+  }
+  const parsed = ErrorBodySchema.safeParse(body);
+  // A 401 is about the token whatever the body says.
+  const code =
+    response.status === 401
+      ? "UNAUTHENTICATED"
+      : parsed.success
+        ? parsed.data.error.code
+        : codeForStatus(response.status);
+  const detail = parsed.success
+    ? parsed.data.error.detail
+    : response.status === 401
+      ? "aiku.kr 로그인이 필요합니다."
+      : `aiku.kr이 ${response.status}로 답했습니다.`;
+  return new GatewayError(code, detail, response.status);
+}
+
+/** A catalog keyed by a hash of the token it was fetched with; the least recently used goes first. */
+export class CatalogCache {
+  private readonly entries = new Map<string, { etag: string; catalog: Catalog }>();
+
+  constructor(private readonly max = 100) {}
+
+  static key(token: string): string {
+    return createHash("sha256").update(token).digest("hex");
+  }
+
+  get(token: string): { etag: string; catalog: Catalog } | undefined {
+    const key = CatalogCache.key(token);
+    const entry = this.entries.get(key);
+    if (entry) {
+      this.entries.delete(key);
+      this.entries.set(key, entry);
+    }
+    return entry;
+  }
+
+  set(token: string, etag: string, catalog: Catalog): void {
+    const key = CatalogCache.key(token);
+    this.entries.delete(key);
+    this.entries.set(key, { etag, catalog });
+    while (this.entries.size > this.max) {
+      const oldest = this.entries.keys().next().value;
+      if (oldest === undefined) break;
+      this.entries.delete(oldest);
+    }
+  }
+
+  get size(): number {
+    return this.entries.size;
+  }
+}
+
+function parseCatalog(body: unknown): Catalog {
+  const parsed = CatalogSchema.safeParse(body);
+  if (!parsed.success) {
+    throw new GatewayError(
+      "OPS_UNAVAILABLE",
+      "aiku.kr이 알 수 없는 형식의 연산 목록을 보냈습니다.",
+    );
+  }
+  // An operation this server cannot read is left out rather than failing the whole list.
+  const operations = parsed.data.operations.flatMap((op) => {
+    const one = OperationSchema.safeParse(op);
+    return one.success ? [one.data] : [];
+  });
+  return { actor: parsed.data.actor, operations };
+}
+
+export function createGateway({
+  baseUrl,
+  token,
+  fetch: fetchImpl = fetch,
+  cache,
+  timeoutMs = 20_000,
+}: GatewayOptions): Gateway {
+  const base = baseUrl.replace(/\/+$/, "");
+
+  /** One request with the current token, and once more with a fresh one if it was refused. */
+  async function send(
+    path: string,
+    init: (bearer: string) => RequestInit,
+  ): Promise<{ response: Response; bearer: string }> {
+    let bearer = await token();
+    for (let attempt = 0; ; attempt++) {
+      let response: Response;
+      try {
+        response = await fetchImpl(`${base}${path}`, {
+          ...init(bearer),
+          signal: AbortSignal.timeout(timeoutMs),
+        });
+      } catch {
+        throw new GatewayError(
+          "OPS_UNAVAILABLE",
+          "aiku.kr에 연결하지 못했습니다. 잠시 뒤 다시 해 보세요.",
+        );
+      }
+      if (response.status === 401 && attempt === 0) {
+        const fresh = await token(bearer);
+        if (fresh !== bearer) {
+          bearer = fresh;
+          continue;
+        }
+      }
+      return { response, bearer };
+    }
+  }
+
+  async function catalog(): Promise<Catalog> {
+    let cached: { etag: string; catalog: Catalog } | undefined;
+    const { response, bearer } = await send("/api/ops", (bearer) => {
+      cached = cache?.get(bearer);
+      return {
+        headers: {
+          authorization: `Bearer ${bearer}`,
+          accept: "application/json",
+          ...(cached ? { "if-none-match": cached.etag } : {}),
+        },
+      };
+    });
+    if (response.status === 304 && cached) return cached.catalog;
+    if (!response.ok) throw await errorFrom(response);
+    let body: unknown;
+    try {
+      body = await response.json();
+    } catch {
+      throw new GatewayError("OPS_UNAVAILABLE", "aiku.kr이 읽을 수 없는 연산 목록을 보냈습니다.");
+    }
+    const result = parseCatalog(body);
+    const etag = response.headers.get("etag");
+    if (cache && etag) cache.set(bearer, etag, result);
+    return result;
+  }
+
+  return {
+    catalog,
+    async operations() {
+      return (await catalog()).operations;
+    },
+    async call(name, args) {
+      const { response } = await send(`/api/ops/${encodeURIComponent(name)}`, (bearer) => ({
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${bearer}`,
+          accept: "application/json",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify(args),
+      }));
+      if (!response.ok) throw await errorFrom(response);
+      let body: unknown;
+      try {
+        body = await response.json();
+      } catch {
+        throw new GatewayError("OPS_UNAVAILABLE", "aiku.kr이 읽을 수 없는 답을 보냈습니다.");
+      }
+      return (body as { result?: unknown } | null)?.result ?? null;
+    },
+  };
+}
+
+/** Any failure as a gateway error: unexpected ones count as the gateway being unavailable. */
+export function toGatewayError(error: unknown): GatewayError {
+  if (error instanceof GatewayError) return error;
+  return new GatewayError("OPS_UNAVAILABLE", "aiku.kr과 주고받는 중에 문제가 생겼습니다.");
+}

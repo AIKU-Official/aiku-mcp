@@ -1,8 +1,8 @@
 {
   "name": "@aiku/mcp",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
-  "description": "AIKU's operations as MCP tools, generated from the @aiku/core catalog.",
+  "description": "AIKU's operations as MCP tools, served through the gateway on aiku.kr.",
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
@@ -14,7 +14,6 @@
     "format:check": "prettier --check ."
   },
   "dependencies": {
-    "@aiku/core": "workspace:*",
     "@modelcontextprotocol/sdk": "^1.32.3",
     "zod": "^4.6.5"
   },
