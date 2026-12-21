@@ -75,6 +75,38 @@ describe("createServer", () => {
     expect(text(result)).toBe("OPS_FORBIDDEN: 이 연산을 할 권한이 없습니다.");
   });
 
+  it("offers an upload tool with its steps and passes the dry run's paths back", async () => {
+    const fake = FAKE_OPERATIONS.find((op) => op.name === "talks.files_add")!;
+    const { levels: _levels, run, ...upload } = fake;
+    const client = await connect({
+      source: {
+        operations: async () => [{ ...upload, allowed: true }],
+        call: async (_name, args) => run!(args, { id: "a", name: "a", generation: "", level: "" }),
+      },
+    });
+    const tool = (await client.listTools()).tools.find((one) => one.name === "talks_files_add")!;
+    expect(tool.description).toContain("--data-binary @<파일>");
+    expect(JSON.stringify(tool.inputSchema)).toContain('"path"');
+
+    const files = [{ name: "slides.pdf", bytes: 1234 }];
+    const plan = JSON.parse(
+      text(
+        await client.callTool({
+          name: "talks_files_add",
+          arguments: { talk: "t-1", files, dry_run: true },
+        }),
+      ),
+    ) as { uploads: Array<{ path: string; url: string; content_type: string }> };
+    expect(plan.uploads[0]).toMatchObject({ content_type: "application/pdf", url: expect.any(String) });
+
+    const done = await client.callTool({
+      name: "talks_files_add",
+      arguments: { talk: "t-1", files: [{ ...files[0], path: plan.uploads[0]!.path }], dry_run: false },
+    });
+    expect(done.isError).toBeFalsy();
+    expect(JSON.parse(text(done))).toMatchObject({ batch: "b-1" });
+  });
+
   it("refuses a tool that is not in the catalog", async () => {
     const client = await connect({ source: source(async () => null) });
     await expect(client.callTool({ name: "nothing_here", arguments: {} })).rejects.toThrow(

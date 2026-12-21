@@ -6,6 +6,12 @@ import { z } from "zod";
 
 export type Risk = "read" | "low" | "high";
 
+/**
+ * An argument that holds files to upload: one `{ name, bytes, path? }` item, or a list of them
+ * when `many`. `kind` says which files it takes.
+ */
+export type UploadArg = { arg: string; many: boolean; kind: "pdf" | "image" };
+
 /** One operation as `GET /api/ops` describes it. */
 export type GatewayOperation = {
   name: string;
@@ -18,6 +24,8 @@ export type GatewayOperation = {
   examples: string[];
   /** JSON Schema of the arguments object. */
   input: Record<string, unknown>;
+  /** The arguments that upload files, when it has any. */
+  uploads?: UploadArg[];
 };
 
 export type Actor = { id: string; name: string; generation: string; level: string };
@@ -76,6 +84,15 @@ const OperationSchema = z.object({
   allowed: z.boolean(),
   examples: z.array(z.string()).default([]),
   input: z.record(z.string(), z.unknown()),
+  uploads: z
+    .array(
+      z.object({
+        arg: z.string().min(1),
+        many: z.boolean(),
+        kind: z.enum(["pdf", "image"]),
+      }),
+    )
+    .optional(),
 });
 
 const CatalogSchema = z.object({

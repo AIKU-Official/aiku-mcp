@@ -127,6 +127,7 @@ describe("/mcp", () => {
       "ping",
       "members_find",
       "points_adjust",
+      "talks_files_add",
     ]);
     await client.close();
     await president.close();

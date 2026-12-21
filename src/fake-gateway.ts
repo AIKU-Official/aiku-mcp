@@ -55,6 +55,64 @@ export const FAKE_OPERATIONS: FakeOperation[] = [
     levels: ["root", "president"],
     run: () => ({ proposal: "p-1" }),
   },
+  {
+    name: "talks.files_add",
+    toolName: "talks_files_add",
+    command: ["talks", "files-add"],
+    summary: "발표에 PDF를 붙입니다.",
+    capability: "sessions:write",
+    risk: "low",
+    examples: [],
+    input: {
+      type: "object",
+      properties: {
+        talk: { type: "string", format: "uuid" },
+        files: {
+          type: "array",
+          minItems: 1,
+          items: {
+            type: "object",
+            properties: {
+              name: { type: "string", minLength: 1 },
+              bytes: { type: "integer", minimum: 1 },
+              path: { type: "string", minLength: 1 },
+            },
+            required: ["name", "bytes"],
+            additionalProperties: false,
+          },
+        },
+        dry_run: { type: "boolean" },
+      },
+      required: ["talk", "files"],
+      additionalProperties: false,
+    },
+    uploads: [{ arg: "files", many: true, kind: "pdf" }],
+    levels: ["root", "president"],
+    run: (args) => {
+      const files = (args.files ?? []) as Array<{ name: string; bytes: number; path?: string }>;
+      if (args.dry_run) {
+        return {
+          dry_run: true,
+          uploads: files.map((file, index) => {
+            const path = `talks/${String(args.talk)}/1797000000000-0123456789abcdef-${file.name}`;
+            return {
+              arg: "files",
+              index,
+              ...file,
+              path,
+              content_type: "application/pdf",
+              url: `https://uploads.example/${path}?signed`,
+              expires_in: 600,
+            };
+          }),
+        };
+      }
+      if (files.some((file) => !file.path)) {
+        throw new FakeRefusal(400, "OPS_INVALID_ARGS", "파일의 path가 없습니다.");
+      }
+      return { batch: "b-1", tables: ["session_talk_files"] };
+    },
+  },
 ];
 
 export class FakeRefusal extends Error {

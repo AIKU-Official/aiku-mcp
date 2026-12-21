@@ -29,7 +29,10 @@ describe("createGateway", () => {
     expect(catalog.operations.map((op) => [op.toolName, op.allowed])).toEqual([
       ["members_find", true],
       ["points_adjust", false],
+      ["talks_files_add", false],
     ]);
+    expect(catalog.operations[0]!.uploads).toBeUndefined();
+    expect(catalog.operations[2]!.uploads).toEqual([{ arg: "files", many: true, kind: "pdf" }]);
     expect(fake.requests.at(-1)).toMatchObject({
       method: "GET",
       path: "/api/ops",

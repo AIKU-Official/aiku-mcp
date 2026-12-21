@@ -8,7 +8,7 @@ import {
   toolsFromOperations,
 } from "./tools";
 
-const [find, adjust] = FAKE_OPERATIONS.map(({ levels: _levels, run: _run, ...op }) => ({
+const [find, adjust, upload] = FAKE_OPERATIONS.map(({ levels: _levels, run: _run, ...op }) => ({
   ...op,
   allowed: true,
 }));
@@ -69,6 +69,51 @@ describe("writes", () => {
         idempotentHint: false,
       });
     }
+  });
+});
+
+describe("uploads", () => {
+  it("tells the agent to dry-run with {name, bytes}, PUT each file, then send the paths", () => {
+    const description = toolDescription(upload!);
+    for (const part of [
+      "dry_run: true",
+      "files(목록, PDF만)",
+      "{name, bytes}",
+      "url, content_type, path",
+      "10분 안에",
+      'curl -X PUT -H "content-type: <content_type>" --data-binary @<파일> "<url>"',
+      "content-length는 bytes",
+      "path를 채우고 dry_run: false",
+      "history_undo",
+      "파일을 읽지 못합니다",
+    ]) {
+      expect(description, part).toContain(part);
+    }
+    const order = ["dry_run: true", "동의한 뒤에만", "PUT", "dry_run: false", "batch id"];
+    const at = order.map((part) => description.indexOf(part));
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+    expect(toolDescription(find!)).not.toContain("PUT");
+    expect(toolDescription(adjust!)).not.toContain("PUT");
+  });
+
+  it("names images by their extensions and a single file as one", () => {
+    const description = toolDescription({
+      ...upload!,
+      uploads: [
+        { arg: "presentation", many: false, kind: "pdf" },
+        { arg: "images_add", many: true, kind: "image" },
+      ],
+    });
+    expect(description).toContain("presentation(하나, PDF만)");
+    expect(description).toContain("images_add(목록, 이미지만(gif, jpeg, jpg, png, webp))");
+  });
+
+  it("lets the upload items carry the path the dry run gave", () => {
+    const schema = toolFromOperation(upload!).inputSchema as unknown as {
+      properties: { files: { items: { properties: Record<string, unknown>; required: string[] } } };
+    };
+    expect(Object.keys(schema.properties.files.items.properties)).toEqual(["name", "bytes", "path"]);
+    expect(schema.properties.files.items.required).toEqual(["name", "bytes"]);
   });
 });
 
