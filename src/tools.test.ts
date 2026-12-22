@@ -20,9 +20,12 @@ describe("toolDescription", () => {
     );
   });
 
-  it("says that a high-risk operation is only a proposal", () => {
-    expect(toolDescription(adjust!)).toContain("aiku.kr에서 임원이 직접");
-    expect(toolDescription(find!)).not.toContain("aiku.kr에서 임원이 직접");
+  it("says that a high-risk operation cannot be undone and needs a clear yes", () => {
+    const description = toolDescription(adjust!);
+    expect(description).toContain("되돌릴 수 없습니다");
+    expect(description).toContain("분명히 동의했을 때만");
+    expect(description).not.toContain("batch id");
+    expect(toolDescription(find!)).not.toContain("분명히 동의했을 때만");
   });
 });
 
@@ -69,6 +72,10 @@ describe("writes", () => {
         idempotentHint: false,
       });
     }
+    // Clearing the history is known by its risk, not by its name.
+    const clear = { ...write("history.clear"), risk: "high" as const };
+    expect(toolFromOperation(clear).annotations).toMatchObject({ destructiveHint: true });
+    expect(toolDescription(clear)).toContain("dry_run: true");
   });
 });
 

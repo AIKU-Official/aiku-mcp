@@ -24,9 +24,10 @@ function uploadArgs(uploads: readonly UploadArg[]): string {
  * the batch to undo it with. A write without `dry_run` is shown as its arguments. A write that
  * uploads files puts the upload between the yes and the write: the dry run hands out a signed
  * URL per file, the agent PUTs the bytes there itself (this server never reads local files),
- * and the write names each file by the `path` the dry run gave.
+ * and the write names each file by the `path` the dry run gave. A high-risk write answers no
+ * batch: the last step says that nothing takes it back.
  */
-function writeSteps(op: Pick<GatewayOperation, "input" | "uploads">): string[] {
+function writeSteps(op: Pick<GatewayOperation, "input" | "uploads" | "risk">): string[] {
   const dryRun = hasDryRun(op);
   const uploads = dryRun ? (op.uploads ?? []) : [];
   const preview = !dryRun
@@ -49,7 +50,9 @@ function writeSteps(op: Pick<GatewayOperation, "input" | "uploads">): string[] {
   const steps = [
     "데이터베이스를 바꾸는 도구입니다. 이 순서로 쓰세요:",
     ...preview,
-    `${preview.length + 1}. 실행한 뒤에는 결과의 batch id를 알려 주세요. history_undo에 그 batch를 주면 통째로 되돌립니다.`,
+    op.risk === "high"
+      ? `${preview.length + 1}. 실행하면 되돌릴 수 없습니다. 결과에 batch가 없고, history_undo로도 되돌리지 못합니다.`
+      : `${preview.length + 1}. 실행한 뒤에는 결과의 batch id를 알려 주세요. history_undo에 그 batch를 주면 통째로 되돌립니다.`,
   ];
   if (uploads.length) {
     steps.push(
@@ -69,10 +72,13 @@ export function toolDescription(
 ): string {
   const lines = [op.summary];
   if (op.risk !== "read") {
-    lines.push("", ...writeSteps({ input: op.input ?? {}, uploads: op.uploads }));
+    lines.push("", ...writeSteps({ input: op.input ?? {}, uploads: op.uploads, risk: op.risk }));
   }
   if (op.risk === "high") {
-    lines.push("", "확정은 aiku.kr에서 임원이 직접 합니다. 이 도구는 제안만 만듭니다.");
+    lines.push(
+      "",
+      "되돌릴 수 없는 도구입니다. 그 사실을 사용자에게 알리고, 사용자가 이 일을 하라고 분명히 동의했을 때만 실행하세요. 스스로 판단해서 실행하지 마세요.",
+    );
   }
   if (op.examples?.length) {
     lines.push("", "이런 요청에 씁니다:", ...op.examples.map((example) => `- ${example}`));
