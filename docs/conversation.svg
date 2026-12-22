@@ -1,10 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 304" width="760" height="304" role="img" aria-label="대화 예시" font-family="ui-monospace,'SF Mono',Menlo,Consolas,'D2Coding','Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',monospace" font-size="14.5" xml:space="preserve">
 <style>
-.wipe{animation:wipe 1.1s cubic-bezier(.2,.7,.2,1) both}
 .blink{animation:blink 1.1s steps(1) infinite}
-@keyframes wipe{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
 @keyframes blink{50%{opacity:0}}
-@media (prefers-reduced-motion:reduce){.wipe,.blink{animation:none}}
+@media (prefers-reduced-motion:reduce){.blink{animation:none}}
 </style>
 <rect x=".5" y=".5" width="759" height="303" rx="13" fill="#161818" stroke="#3a3f3e"/>
 <path d="M1 38H759" stroke="#2a2e2d"/>
