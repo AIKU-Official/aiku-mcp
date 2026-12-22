@@ -131,7 +131,7 @@ export function credentialTokens({
       if (expiresInMs(credentials, now()) > 0) return credentials.access_token;
       throw new GatewayError(
         "OPS_UNAVAILABLE",
-        "aiku.kr에 연결하지 못해 로그인을 이어 가지 못했습니다.",
+        "aiku.kr에 연결할 수 없어 토큰을 갱신하지 못했습니다.",
       );
     }
     if (!response.ok) {
@@ -150,7 +150,7 @@ export function credentialTokens({
       throw new GatewayError(
         response.status >= 500 ? "OPS_UNAVAILABLE" : "UNAUTHENTICATED",
         response.status >= 500
-          ? "aiku.kr이 로그인을 이어 주지 못했습니다. 잠시 뒤 다시 해 보세요."
+          ? "aiku.kr에서 토큰을 갱신하지 못했습니다. 잠시 후 다시 시도하세요."
           : `로그인이 만료되었습니다. ${LOGIN_HINT}`,
         response.status,
       );
@@ -161,7 +161,10 @@ export function credentialTokens({
       expires_in?: unknown;
     } | null;
     if (typeof body?.access_token !== "string") {
-      throw new GatewayError("OPS_UNAVAILABLE", "aiku.kr이 알 수 없는 로그인 응답을 보냈습니다.");
+      throw new GatewayError(
+        "OPS_UNAVAILABLE",
+        "aiku.kr이 유효하지 않은 인증 응답을 반환했습니다.",
+      );
     }
     const expiresIn = typeof body.expires_in === "number" ? body.expires_in : 3600;
     const next: Credentials = {
@@ -178,7 +181,7 @@ export function credentialTokens({
   return async (stale) => {
     const credentials = await readCredentials(path);
     if (!credentials) {
-      throw new GatewayError("UNAUTHENTICATED", `로그인 정보가 없습니다. ${LOGIN_HINT}`);
+      throw new GatewayError("UNAUTHENTICATED", `자격 증명이 없습니다. ${LOGIN_HINT}`);
     }
     const fresh = expiresInMs(credentials, now()) >= REFRESH_MARGIN_MS;
     // Someone else (the CLI, or another call) already replaced the refused token.

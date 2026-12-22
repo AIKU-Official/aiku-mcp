@@ -117,7 +117,7 @@ describe("createServer", () => {
   it("refuses a tool that is not in the catalog", async () => {
     const client = await connect({ source: source(async () => null) });
     await expect(client.callTool({ name: "nothing_here", arguments: {} })).rejects.toThrow(
-      /없는 도구입니다/,
+      /존재하지 않는 도구입니다/,
     );
   });
 

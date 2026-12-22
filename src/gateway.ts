@@ -21,7 +21,8 @@ export type GatewayOperation = {
   capability: string;
   risk: Risk;
   allowed: boolean;
-  examples: string[];
+  /** Requests in plain Korean it answers. */
+  requests: string[];
   /** JSON Schema of the arguments object. */
   input: Record<string, unknown>;
   /** The arguments that upload files, when it has any. */
@@ -82,7 +83,7 @@ const OperationSchema = z.object({
   capability: z.string().default(""),
   risk: z.enum(["read", "low", "high"]),
   allowed: z.boolean(),
-  examples: z.array(z.string()).default([]),
+  requests: z.array(z.string()).default([]),
   input: z.record(z.string(), z.unknown()),
   uploads: z
     .array(
@@ -146,7 +147,7 @@ async function errorFrom(response: Response): Promise<GatewayError> {
     ? parsed.data.error.detail
     : response.status === 401
       ? "aiku.kr 로그인이 필요합니다."
-      : `aiku.kr이 ${response.status}로 답했습니다.`;
+      : `aiku.kr이 오류를 반환했습니다 (HTTP ${response.status}).`;
   return new GatewayError(code, detail, response.status);
 }
 
@@ -191,7 +192,7 @@ function parseCatalog(body: unknown): Catalog {
   if (!parsed.success) {
     throw new GatewayError(
       "OPS_UNAVAILABLE",
-      "aiku.kr이 알 수 없는 형식의 연산 목록을 보냈습니다.",
+      "aiku.kr이 유효하지 않은 형식의 연산 목록을 반환했습니다.",
     );
   }
   // An operation this server cannot read is left out rather than failing the whole list.
@@ -227,7 +228,7 @@ export function createGateway({
       } catch {
         throw new GatewayError(
           "OPS_UNAVAILABLE",
-          "aiku.kr에 연결하지 못했습니다. 잠시 뒤 다시 해 보세요.",
+          "aiku.kr에 연결할 수 없습니다. 잠시 후 다시 시도하세요.",
         );
       }
       if (response.status === 401 && attempt === 0) {
@@ -259,7 +260,7 @@ export function createGateway({
     try {
       body = await response.json();
     } catch {
-      throw new GatewayError("OPS_UNAVAILABLE", "aiku.kr이 읽을 수 없는 연산 목록을 보냈습니다.");
+      throw new GatewayError("OPS_UNAVAILABLE", "aiku.kr의 연산 목록을 해석할 수 없습니다.");
     }
     const result = parseCatalog(body);
     const etag = response.headers.get("etag");
@@ -287,7 +288,7 @@ export function createGateway({
       try {
         body = await response.json();
       } catch {
-        throw new GatewayError("OPS_UNAVAILABLE", "aiku.kr이 읽을 수 없는 답을 보냈습니다.");
+        throw new GatewayError("OPS_UNAVAILABLE", "aiku.kr의 응답을 해석할 수 없습니다.");
       }
       return (body as { result?: unknown } | null)?.result ?? null;
     },
@@ -297,5 +298,5 @@ export function createGateway({
 /** Any failure as a gateway error: unexpected ones count as the gateway being unavailable. */
 export function toGatewayError(error: unknown): GatewayError {
   if (error instanceof GatewayError) return error;
-  return new GatewayError("OPS_UNAVAILABLE", "aiku.kr과 주고받는 중에 문제가 생겼습니다.");
+  return new GatewayError("OPS_UNAVAILABLE", "aiku.kr과의 통신 중 오류가 발생했습니다.");
 }

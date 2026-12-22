@@ -20,7 +20,7 @@ export const FAKE_OPERATIONS: FakeOperation[] = [
     summary: "이름으로 회원을 찾습니다.",
     capability: "members:read",
     risk: "read",
-    examples: ["테스트 회원 찾아줘"],
+    requests: ["테스트 회원 찾아줘"],
     input: {
       $schema: "https://json-schema.org/draft/2020-12/schema",
       type: "object",
@@ -46,7 +46,7 @@ export const FAKE_OPERATIONS: FakeOperation[] = [
     summary: "활동 점수를 조정합니다.",
     capability: "points:write",
     risk: "high",
-    examples: [],
+    requests: [],
     input: {
       type: "object",
       properties: { member: { type: "string" }, points: { type: "integer" } },
@@ -62,7 +62,7 @@ export const FAKE_OPERATIONS: FakeOperation[] = [
     summary: "발표에 PDF를 붙입니다.",
     capability: "sessions:write",
     risk: "low",
-    examples: [],
+    requests: [],
     input: {
       type: "object",
       properties: {

@@ -9,8 +9,8 @@ export function hasDryRun(op: Pick<GatewayOperation, "input">): boolean {
 
 /** The files an upload argument takes, in words. */
 const UPLOAD_KINDS: Record<UploadArg["kind"], string> = {
-  pdf: "PDF만",
-  image: "이미지만(gif, jpeg, jpg, png, webp)",
+  pdf: "PDF",
+  image: "이미지(gif, jpeg, jpg, png, webp)",
 };
 
 function uploadArgs(uploads: readonly UploadArg[]): string {
@@ -32,31 +32,31 @@ function writeSteps(op: Pick<GatewayOperation, "input" | "uploads" | "risk">): s
   const uploads = dryRun ? (op.uploads ?? []) : [];
   const preview = !dryRun
     ? [
-        "1. 부르기 전에 보낼 인자를 사용자에게 보여 주세요: 누구에게, 무엇을.",
-        "2. 사용자가 동의한 뒤에만 부르세요.",
+        "1. 호출하기 전에 대상과 변경 내용을 포함한 인자를 사용자에게 제시합니다.",
+        "2. 사용자가 동의한 뒤에만 호출합니다.",
       ]
     : uploads.length === 0
       ? [
-          "1. 먼저 dry_run: true로 불러 계획을 받으세요. 이때는 아무것도 저장되지 않습니다.",
-          "2. 그 계획을 사용자에게 보여 주세요: 누구에게(members, count), 무엇을, 몇 행이 바뀌는지(rows_changed).",
-          "3. 사용자가 동의한 뒤에만 dry_run 없이 다시 부르세요.",
+          "1. dry_run: true로 호출하여 변경 계획을 조회합니다. 이 단계에서는 저장되지 않습니다.",
+          "2. 변경 계획을 사용자에게 제시합니다: 대상(members, count), 변경 내용, 변경 행 수(rows_changed).",
+          "3. 사용자가 동의한 뒤에만 dry_run 없이 다시 호출합니다.",
         ]
       : [
-          `1. 먼저 dry_run: true로 불러 계획을 받으세요. 파일 인자 ${uploadArgs(uploads)}에는 파일마다 {name, bytes}를 넣습니다. name은 확장자까지 쓴 파일 이름, bytes는 파일의 정확한 크기(바이트)입니다. 이때는 아무것도 저장되지 않고, 답의 uploads에 파일마다 url, content_type, path가 옵니다.`,
-          "2. 그 계획을 사용자에게 보여 주세요: 무엇을, 어떤 파일을, 몇 행이 바뀌는지(rows_changed).",
-          '3. 사용자가 동의한 뒤에만, 10분 안에 각 파일을 그 url로 PUT하세요. 헤더 content-type은 content_type, content-length는 bytes입니다. 예: curl -X PUT -H "content-type: <content_type>" --data-binary @<파일> "<url>"',
-          "4. 같은 인자에 파일마다 dry_run 답의 path를 채우고 dry_run: false로 다시 부르세요.",
+          `1. dry_run: true로 호출하여 변경 계획을 조회합니다. 파일 인자 ${uploadArgs(uploads)}에는 파일별 {name, bytes}를 지정합니다. name은 확장자를 포함한 파일 이름, bytes는 정확한 파일 크기(바이트)입니다. 이 단계에서는 저장되지 않으며, uploads에 파일별 url, content_type, path를 반환합니다.`,
+          "2. 변경 계획을 사용자에게 제시합니다: 변경 내용, 파일, 변경 행 수(rows_changed).",
+          '3. 사용자가 동의한 뒤에만, 10분 안에 각 파일을 해당 url로 PUT합니다. 헤더 content-type은 content_type, content-length는 bytes입니다. 예: curl -X PUT -H "content-type: <content_type>" --data-binary @<파일> "<url>"',
+          "4. 동일한 인자에 dry_run이 반환한 파일별 path를 추가하고 dry_run: false로 다시 호출합니다.",
         ];
   const steps = [
-    "데이터베이스를 바꾸는 도구입니다. 이 순서로 쓰세요:",
+    "데이터베이스를 변경하는 도구입니다. 다음 순서로 사용합니다:",
     ...preview,
     op.risk === "high"
-      ? `${preview.length + 1}. 실행하면 되돌릴 수 없습니다. 결과에 batch가 없고, history_undo로도 되돌리지 못합니다.`
-      : `${preview.length + 1}. 실행한 뒤에는 결과의 batch id를 알려 주세요. history_undo에 그 batch를 주면 통째로 되돌립니다.`,
+      ? `${preview.length + 1}. 실행하면 되돌릴 수 없습니다. 결과에 batch가 없으며 history_undo로 되돌릴 수 없습니다.`
+      : `${preview.length + 1}. 실행 후 결과의 batch id를 사용자에게 전달합니다. history_undo에 해당 batch를 지정하면 변경 전체를 되돌립니다.`,
   ];
   if (uploads.length) {
     steps.push(
-      "이 MCP 서버는 사용자 컴퓨터의 파일을 읽지 못합니다. 파일 크기를 재고 올리는 일은 셸 같은 다른 도구로 하세요.",
+      "이 MCP 서버는 로컬 파일에 접근할 수 없습니다. 파일 크기 확인과 업로드는 셸 등 다른 도구로 수행합니다.",
     );
   }
   return steps;
@@ -67,7 +67,7 @@ function writeSteps(op: Pick<GatewayOperation, "input" | "uploads" | "risk">): s
  * the requests it answers.
  */
 export function toolDescription(
-  op: Pick<GatewayOperation, "summary" | "risk" | "examples"> &
+  op: Pick<GatewayOperation, "summary" | "risk" | "requests"> &
     Partial<Pick<GatewayOperation, "input" | "uploads">>,
 ): string {
   const lines = [op.summary];
@@ -77,11 +77,11 @@ export function toolDescription(
   if (op.risk === "high") {
     lines.push(
       "",
-      "되돌릴 수 없는 도구입니다. 그 사실을 사용자에게 알리고, 사용자가 이 일을 하라고 분명히 동의했을 때만 실행하세요. 스스로 판단해서 실행하지 마세요.",
+      "되돌릴 수 없는 도구입니다. 이 사실을 사용자에게 알리고, 사용자가 명시적으로 동의했을 때만 실행합니다. 자체 판단으로 실행해서는 안 됩니다.",
     );
   }
-  if (op.examples?.length) {
-    lines.push("", "이런 요청에 씁니다:", ...op.examples.map((example) => `- ${example}`));
+  if (op.requests?.length) {
+    lines.push("", "요청 예시:", ...op.requests.map((request) => `- ${request}`));
   }
   return lines.join("\n");
 }

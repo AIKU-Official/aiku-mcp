@@ -31,7 +31,7 @@ export async function localSource({
   const credentials = await readCredentials(path);
   if (!credentials) {
     log(
-      `aiku-mcp: 로그인 정보가 없어 ping만 제공합니다. ${LOGIN_HINT} 그다음 MCP 클라이언트를 다시 시작하세요.`,
+      `aiku-mcp: 자격 증명이 없어 ping만 제공합니다. ${LOGIN_HINT} 인증 후 MCP 클라이언트를 재시작해야 합니다.`,
     );
     return undefined;
   }
@@ -39,7 +39,7 @@ export async function localSource({
   const wanted = env.AIKU_URL?.trim();
   if (wanted && !sameBaseUrl(wanted, credentials.base_url)) {
     log(
-      `aiku-mcp: AIKU_URL(${wanted})이 로그인한 곳(${credentials.base_url})과 달라 ping만 제공합니다. ` +
+      `aiku-mcp: AIKU_URL(${wanted})이 자격 증명의 주소(${credentials.base_url})와 일치하지 않아 ping만 제공합니다. ` +
         `같은 AIKU_URL로 \`aiku login\`을 다시 실행하세요.`,
     );
     return undefined;
@@ -51,7 +51,7 @@ export async function localSource({
     fetch: fetchImpl,
     cache: new CatalogCache(4),
   });
-  const who = credentials.member?.name ? `${credentials.member.name} 님으로 ` : "";
+  const who = credentials.member?.name ? `${credentials.member.name} 계정으로 ` : "";
   log(`aiku-mcp: ${who}${credentials.base_url}에 연결합니다.`);
 
   // A refused sign-in is said on stderr too, since the client may show only ping for it.

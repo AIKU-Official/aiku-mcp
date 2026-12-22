@@ -24,9 +24,10 @@ export type ServerOptions = {
 };
 
 const INSTRUCTIONS = [
-  "AIKU(고려대학교 인공지능 학회)의 운영 데이터를 다루는 도구입니다.",
-  "모든 도구는 aiku.kr에 로그인한 회원의 권한으로 실행되고, 데이터베이스가 권한을 다시 확인합니다.",
-  "회원이나 세션을 가리키는 말이 여러 대상과 맞으면 도구가 거절하니, 사용자에게 다시 물어보세요.",
+  "AIKU(고려대학교 딥러닝 학회)의 운영 데이터를 조회하고 변경하는 도구입니다.",
+  "모든 도구는 aiku.kr에 로그인한 회원의 권한으로 실행되며, 권한은 데이터베이스에서 검증합니다.",
+  "시즌, 일정 종류, 출결, 등급, 직책, 트랙의 값은 소문자 영어 코드로 지정합니다. 예: 26-summer, seminar, excused_absent, vice_president, nlp.",
+  "회원 또는 세션이 복수의 대상과 일치하면 도구가 요청을 거부합니다. 이 경우 사용자에게 대상을 확인합니다.",
 ].join("\n");
 
 const PING: Tool = {
@@ -61,11 +62,11 @@ export function createServer({ source }: ServerOptions = {}): Server {
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
     const { name, arguments: args = {} } = request.params;
     if (name === PING.name) return textResult(`pong (aiku-mcp ${SERVER_VERSION})`);
-    if (!source) throw new McpError(ErrorCode.InvalidParams, `없는 도구입니다: ${name}`);
+    if (!source) throw new McpError(ErrorCode.InvalidParams, `존재하지 않는 도구입니다: ${name}`);
     try {
       // An operation the member may not run is still sent, so the gateway says why not.
       const op = (await source.operations()).find((one) => one.toolName === name);
-      if (!op) throw new McpError(ErrorCode.InvalidParams, `없는 도구입니다: ${name}`);
+      if (!op) throw new McpError(ErrorCode.InvalidParams, `존재하지 않는 도구입니다: ${name}`);
       const result = await source.call(op.name, args);
       return textResult(JSON.stringify(result, null, 2));
     } catch (error) {

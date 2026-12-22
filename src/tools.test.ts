@@ -16,16 +16,16 @@ const [find, adjust, upload] = FAKE_OPERATIONS.map(({ levels: _levels, run: _run
 describe("toolDescription", () => {
   it("gives the summary, then the requests it answers", () => {
     expect(toolDescription(find!)).toBe(
-      ["이름으로 회원을 찾습니다.", "", "이런 요청에 씁니다:", "- 테스트 회원 찾아줘"].join("\n"),
+      ["이름으로 회원을 찾습니다.", "", "요청 예시:", "- 테스트 회원 찾아줘"].join("\n"),
     );
   });
 
   it("says that a high-risk operation cannot be undone and needs a clear yes", () => {
     const description = toolDescription(adjust!);
     expect(description).toContain("되돌릴 수 없습니다");
-    expect(description).toContain("분명히 동의했을 때만");
+    expect(description).toContain("명시적으로 동의했을 때만");
     expect(description).not.toContain("batch id");
-    expect(toolDescription(find!)).not.toContain("분명히 동의했을 때만");
+    expect(toolDescription(find!)).not.toContain("명시적으로 동의했을 때만");
   });
 });
 
@@ -36,7 +36,7 @@ describe("writes", () => {
     toolName: name.replaceAll(".", "_"),
     risk: "low" as const,
     capability: "points:write",
-    examples: [],
+    requests: [],
     input: { type: "object", properties: { dry_run: { type: "boolean" } }, ...input },
   });
 
@@ -84,15 +84,15 @@ describe("uploads", () => {
     const description = toolDescription(upload!);
     for (const part of [
       "dry_run: true",
-      "files(목록, PDF만)",
+      "files(목록, PDF)",
       "{name, bytes}",
       "url, content_type, path",
       "10분 안에",
       'curl -X PUT -H "content-type: <content_type>" --data-binary @<파일> "<url>"',
       "content-length는 bytes",
-      "path를 채우고 dry_run: false",
+      "path를 추가하고 dry_run: false",
       "history_undo",
-      "파일을 읽지 못합니다",
+      "로컬 파일에 접근할 수 없습니다",
     ]) {
       expect(description, part).toContain(part);
     }
@@ -111,8 +111,8 @@ describe("uploads", () => {
         { arg: "images_add", many: true, kind: "image" },
       ],
     });
-    expect(description).toContain("presentation(하나, PDF만)");
-    expect(description).toContain("images_add(목록, 이미지만(gif, jpeg, jpg, png, webp))");
+    expect(description).toContain("presentation(하나, PDF)");
+    expect(description).toContain("images_add(목록, 이미지(gif, jpeg, jpg, png, webp))");
   });
 
   it("lets the upload items carry the path the dry run gave", () => {
