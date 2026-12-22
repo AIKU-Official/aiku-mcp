@@ -81,11 +81,11 @@ export function toolDescription(
 }
 
 /**
- * Whether the operation takes something away: a removal, an undo, or a high-risk
+ * Whether the operation takes something away: a removal, a reset, an undo, or a high-risk
  * change. Clients may ask the person before such a tool runs.
  */
 export function isDestructive(op: Pick<GatewayOperation, "name" | "risk">): boolean {
-  return op.risk === "high" || op.name.endsWith(".remove") || op.name === "history.undo";
+  return op.risk === "high" || /\.(remove|reset)$/.test(op.name) || op.name === "history.undo";
 }
 
 /**

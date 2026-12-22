@@ -43,7 +43,7 @@ export const FAKE_OPERATIONS: FakeOperation[] = [
     name: "points.adjust",
     toolName: "points_adjust",
     command: ["points", "adjust"],
-    summary: "상벌점을 조정합니다.",
+    summary: "활동 점수를 조정합니다.",
     capability: "points:write",
     risk: "high",
     examples: [],

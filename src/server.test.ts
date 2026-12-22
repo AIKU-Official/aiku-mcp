@@ -97,11 +97,18 @@ describe("createServer", () => {
         }),
       ),
     ) as { uploads: Array<{ path: string; url: string; content_type: string }> };
-    expect(plan.uploads[0]).toMatchObject({ content_type: "application/pdf", url: expect.any(String) });
+    expect(plan.uploads[0]).toMatchObject({
+      content_type: "application/pdf",
+      url: expect.any(String),
+    });
 
     const done = await client.callTool({
       name: "talks_files_add",
-      arguments: { talk: "t-1", files: [{ ...files[0], path: plan.uploads[0]!.path }], dry_run: false },
+      arguments: {
+        talk: "t-1",
+        files: [{ ...files[0], path: plan.uploads[0]!.path }],
+        dry_run: false,
+      },
     });
     expect(done.isError).toBeFalsy();
     expect(JSON.parse(text(done))).toMatchObject({ batch: "b-1" });

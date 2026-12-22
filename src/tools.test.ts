@@ -55,13 +55,13 @@ describe("writes", () => {
     expect(description).toContain("동의한 뒤에만");
   });
 
-  it("marks removals and undo as destructive, and no write as idempotent", () => {
+  it("marks removals, resets and undo as destructive, and no write as idempotent", () => {
     expect(toolFromOperation(write("points.add")).annotations).toMatchObject({
       readOnlyHint: false,
       destructiveHint: false,
       idempotentHint: false,
     });
-    for (const name of ["points.remove", "history.undo"]) {
+    for (const name of ["points.remove", "points.reset", "history.undo"]) {
       expect(isDestructive({ name, risk: "low" }), name).toBe(true);
       expect(toolFromOperation(write(name)).annotations).toMatchObject({
         readOnlyHint: false,
@@ -112,7 +112,11 @@ describe("uploads", () => {
     const schema = toolFromOperation(upload!).inputSchema as unknown as {
       properties: { files: { items: { properties: Record<string, unknown>; required: string[] } } };
     };
-    expect(Object.keys(schema.properties.files.items.properties)).toEqual(["name", "bytes", "path"]);
+    expect(Object.keys(schema.properties.files.items.properties)).toEqual([
+      "name",
+      "bytes",
+      "path",
+    ]);
     expect(schema.properties.files.items.required).toEqual(["name", "bytes"]);
   });
 });
