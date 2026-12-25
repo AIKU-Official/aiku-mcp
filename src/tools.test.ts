@@ -64,7 +64,7 @@ describe("writes", () => {
       destructiveHint: false,
       idempotentHint: false,
     });
-    for (const name of ["points.remove", "points.reset", "history.undo"]) {
+    for (const name of ["points.remove", "points.reset", "history.undo", "calendar.renew"]) {
       expect(isDestructive({ name, risk: "low" }), name).toBe(true);
       expect(toolFromOperation(write(name)).annotations).toMatchObject({
         readOnlyHint: false,

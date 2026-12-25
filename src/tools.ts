@@ -52,7 +52,7 @@ function writeSteps(op: Pick<GatewayOperation, "input" | "uploads" | "risk">): s
     ...preview,
     op.risk === "high"
       ? `${preview.length + 1}. 실행하면 되돌릴 수 없습니다. 결과에 batch가 없으며 history_undo로 되돌릴 수 없습니다.`
-      : `${preview.length + 1}. 실행 후 결과의 batch id를 사용자에게 전달합니다. history_undo에 해당 batch를 지정하면 변경 전체를 되돌립니다.`,
+      : `${preview.length + 1}. 실행 후 결과에 batch가 있으면 해당 batch id를 사용자에게 전달합니다. history_undo에 해당 batch를 지정하면 변경 전체를 되돌립니다.`,
   ];
   if (uploads.length) {
     steps.push(
@@ -87,11 +87,13 @@ export function toolDescription(
 }
 
 /**
- * Whether the operation takes something away: a removal, a reset, an undo, or a high-risk
+ * Whether the operation takes something away: a removal, a reset, a renewal that ends what was, an undo, or a high-risk
  * change. Clients may ask the person before such a tool runs.
  */
 export function isDestructive(op: Pick<GatewayOperation, "name" | "risk">): boolean {
-  return op.risk === "high" || /\.(remove|reset)$/.test(op.name) || op.name === "history.undo";
+  return (
+    op.risk === "high" || /\.(remove|reset|renew)$/.test(op.name) || op.name === "history.undo"
+  );
 }
 
 /**
