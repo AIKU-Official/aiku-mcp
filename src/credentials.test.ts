@@ -116,6 +116,41 @@ describe("credentialTokens", () => {
     expect((error as GatewayError).detail).toContain("aiku login");
   });
 
+  it("tries once more when aiku.kr could not answer", async () => {
+    const credentials = saved(-10);
+    await writeCredentials(path, credentials);
+    let requests = 0;
+    const token = credentialTokens({
+      path,
+      now: () => NOW,
+      fetch: async (input, init) =>
+        ++requests === 1
+          ? Response.json({ error: "server_error" }, { status: 500 })
+          : fetch(input, init),
+    });
+    expect(await token()).not.toBe(credentials.access_token);
+    expect(requests).toBe(2);
+  });
+
+  it.each([500, 429])("keeps the sign-in when aiku.kr answers %i twice", async (status) => {
+    const credentials = saved(-10);
+    await writeCredentials(path, credentials);
+    let requests = 0;
+    const token = credentialTokens({
+      path,
+      now: () => NOW,
+      fetch: async () => {
+        requests += 1;
+        return Response.json({ error: "server_error" }, { status });
+      },
+    });
+    const error = await token().catch((e: unknown) => e);
+    expect(error).toMatchObject({ code: "OPS_UNAVAILABLE" });
+    expect((error as GatewayError).detail).not.toContain("aiku login");
+    expect(requests).toBe(2);
+    expect(await readCredentials(path)).toEqual(credentials);
+  });
+
   it("says to run aiku login when there is no sign-in", async () => {
     const token = credentialTokens({ path, now: () => NOW });
     await expect(token()).rejects.toMatchObject({ code: "UNAUTHENTICATED" });

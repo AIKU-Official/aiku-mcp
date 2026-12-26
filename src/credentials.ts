@@ -90,6 +90,16 @@ function expiresInMs(credentials: Credentials, now: number): number {
   return Number.isNaN(at) ? -Infinity : at - now;
 }
 
+/**
+ * How long one refresh may take. It is tried twice, and both must fit in the 30 seconds in
+ * which aiku.kr still takes a refresh token it has already exchanged.
+ */
+const TOKEN_TIMEOUT_MS = 10_000;
+const RETRY_AFTER_MS = 500;
+
+/** Whether the server could not decide. Only its refusal (400 or 401) ends the sign-in. */
+const isTemporary = (status: number) => status >= 402;
+
 export type CredentialTokensOptions = {
   path: string;
   fetch?: typeof fetch;
@@ -110,22 +120,31 @@ export function credentialTokens({
 }: CredentialTokensOptions): TokenSource {
   let refreshing: Promise<string> | undefined;
 
+  const requestTokens = (credentials: Credentials) =>
+    fetchImpl(`${credentials.base_url.replace(/\/+$/, "")}/api/oauth/token`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/x-www-form-urlencoded",
+        accept: "application/json",
+      },
+      body: new URLSearchParams({
+        grant_type: "refresh_token",
+        refresh_token: credentials.refresh_token,
+        client_id: clientId,
+      }),
+      signal: AbortSignal.timeout(TOKEN_TIMEOUT_MS),
+    });
+
   async function refresh(credentials: Credentials): Promise<string> {
     let response: Response;
     try {
-      response = await fetchImpl(`${credentials.base_url.replace(/\/+$/, "")}/api/oauth/token`, {
-        method: "POST",
-        headers: {
-          "content-type": "application/x-www-form-urlencoded",
-          accept: "application/json",
-        },
-        body: new URLSearchParams({
-          grant_type: "refresh_token",
-          refresh_token: credentials.refresh_token,
-          client_id: clientId,
-        }),
-        signal: AbortSignal.timeout(20_000),
-      });
+      const first = await requestTokens(credentials).catch(() => null);
+      if (first && !isTemporary(first.status)) {
+        response = first;
+      } else {
+        await new Promise((resolve) => setTimeout(resolve, RETRY_AFTER_MS));
+        response = await requestTokens(credentials);
+      }
     } catch {
       // Offline: the old token may still have a few seconds; let the gateway judge it.
       if (expiresInMs(credentials, now()) > 0) return credentials.access_token;
@@ -144,12 +163,11 @@ export function credentialTokens({
       ) {
         return latest.access_token;
       }
-      if (response.status >= 500 && expiresInMs(credentials, now()) > 0) {
-        return credentials.access_token;
-      }
+      const temporary = isTemporary(response.status);
+      if (temporary && expiresInMs(credentials, now()) > 0) return credentials.access_token;
       throw new GatewayError(
-        response.status >= 500 ? "OPS_UNAVAILABLE" : "UNAUTHENTICATED",
-        response.status >= 500
+        temporary ? "OPS_UNAVAILABLE" : "UNAUTHENTICATED",
+        temporary
           ? "aiku.kr에서 토큰을 갱신하지 못했습니다. 잠시 후 다시 시도하세요."
           : `로그인이 만료되었습니다. ${LOGIN_HINT}`,
         response.status,
