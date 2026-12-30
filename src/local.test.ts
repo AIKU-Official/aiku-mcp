@@ -31,7 +31,7 @@ async function signIn(expiresInSeconds: number) {
     base_url: fake.url,
     ...pair,
     expires_at: new Date(Date.now() + expiresInSeconds * 1000).toISOString(),
-    member: { id: "a-2", name: "테스트 회원", level: "member" },
+    member: { id: "a-2", name: "테스트 회원", level: "general" },
   });
   return pair;
 }

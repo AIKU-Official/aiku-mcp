@@ -6,7 +6,7 @@ import { connect } from "./test-client";
 
 const operations: GatewayOperation[] = FAKE_OPERATIONS.map(({ levels, run: _run, ...op }) => ({
   ...op,
-  allowed: levels.includes("member"),
+  allowed: levels.includes("general"),
 }));
 
 function source(call: OperationSource["call"]): OperationSource {

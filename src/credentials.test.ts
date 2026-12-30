@@ -34,7 +34,7 @@ function saved(expiresInSeconds: number): Credentials {
     base_url: fake.url,
     ...fake.issue(FAKE_ACTORS.member),
     expires_at: new Date(NOW + expiresInSeconds * 1000).toISOString(),
-    member: { id: "a-2", name: "테스트 회원", level: "member" },
+    member: { id: "a-2", name: "테스트 회원", level: "general" },
   };
 }
 

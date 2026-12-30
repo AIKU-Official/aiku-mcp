@@ -25,7 +25,7 @@ describe("createGateway", () => {
     const { access_token } = fake.issue(FAKE_ACTORS.member);
     const gateway = createGateway({ baseUrl: fake.url, token: async () => access_token });
     const catalog = await gateway.catalog();
-    expect(catalog.actor.level).toBe("member");
+    expect(catalog.actor.level).toBe("general");
     expect(catalog.operations.map((op) => [op.toolName, op.allowed])).toEqual([
       ["members_find", true],
       ["points_adjust", false],

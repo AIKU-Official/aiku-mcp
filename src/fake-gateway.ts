@@ -28,7 +28,7 @@ export const FAKE_OPERATIONS: FakeOperation[] = [
       required: ["query"],
       additionalProperties: false,
     },
-    levels: ["root", "president", "tech", "member"],
+    levels: ["root", "president", "tech", "recruiting", "general"],
     run: (args) => {
       if (typeof args.query !== "string" || !args.query) {
         throw new FakeRefusal(400, "OPS_INVALID_ARGS", "query를 적어 주세요.");
@@ -127,7 +127,7 @@ export class FakeRefusal extends Error {
 
 export const FAKE_ACTORS = {
   president: { id: "a-1", name: "테스트 회장", generation: "9기", level: "president" },
-  member: { id: "a-2", name: "테스트 회원", generation: "9기", level: "member" },
+  member: { id: "a-2", name: "테스트 회원", generation: "9기", level: "general" },
 } satisfies Record<string, Actor>;
 
 export type FakeGateway = {
