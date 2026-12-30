@@ -87,12 +87,16 @@ export function toolDescription(
 }
 
 /**
- * Whether the operation takes something away: a removal, a reset, a renewal that ends what was, an undo, or a high-risk
- * change. Clients may ask the person before such a tool runs.
+ * Whether the operation takes stored things away or replaces a whole list, as the catalog
+ * says (`destructive`), so that a client may ask the person before such a tool runs. A
+ * gateway older than the field is read by risk and name.
  */
-export function isDestructive(op: Pick<GatewayOperation, "name" | "risk">): boolean {
+export function isDestructive(
+  op: Pick<GatewayOperation, "name" | "risk" | "destructive">,
+): boolean {
   return (
-    op.risk === "high" || /\.(remove|reset|renew)$/.test(op.name) || op.name === "history.undo"
+    op.destructive ??
+    (op.risk === "high" || /[._](remove|clear|reset|renew|reject|merge|undo)$/.test(op.name))
   );
 }
 

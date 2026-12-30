@@ -64,7 +64,15 @@ describe("writes", () => {
       destructiveHint: false,
       idempotentHint: false,
     });
-    for (const name of ["points.remove", "points.reset", "history.undo", "calendar.renew"]) {
+    for (const name of [
+      "points.remove",
+      "points.reset",
+      "history.undo",
+      "calendar.renew",
+      "attendance.clear",
+      "talks.files_remove",
+      "tags.merge",
+    ]) {
       expect(isDestructive({ name, risk: "low" }), name).toBe(true);
       expect(toolFromOperation(write(name)).annotations).toMatchObject({
         readOnlyHint: false,
@@ -72,7 +80,11 @@ describe("writes", () => {
         idempotentHint: false,
       });
     }
-    // Clearing the history is known by its risk, not by its name.
+    // The catalog's own word goes before the name.
+    expect(isDestructive({ name: "projects.files_set", risk: "low", destructive: true })).toBe(
+      true,
+    );
+    expect(isDestructive({ name: "points.remove", risk: "low", destructive: false })).toBe(false);
     const clear = { ...write("history.clear"), risk: "high" as const };
     expect(toolFromOperation(clear).annotations).toMatchObject({ destructiveHint: true });
     expect(toolDescription(clear)).toContain("dry_run: true");

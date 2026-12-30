@@ -20,6 +20,8 @@ export type GatewayOperation = {
   summary: string;
   capability: string;
   risk: Risk;
+  /** It takes stored things away or replaces a whole list; absent from a gateway older than the field. */
+  destructive?: boolean;
   allowed: boolean;
   /** Requests in plain Korean it answers. */
   requests: string[];
@@ -82,6 +84,7 @@ const OperationSchema = z.object({
   summary: z.string(),
   capability: z.string().default(""),
   risk: z.enum(["read", "low", "high"]),
+  destructive: z.boolean().optional(),
   allowed: z.boolean(),
   requests: z.array(z.string()).default([]),
   input: z.record(z.string(), z.unknown()),
