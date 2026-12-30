@@ -71,10 +71,15 @@ export type GatewayOptions = {
   timeoutMs?: number;
 };
 
+export type CallOptions = {
+  /** The call keeps a change: without an answer, whether it was kept is not known. */
+  writes?: boolean;
+};
+
 export type Gateway = {
   catalog(): Promise<Catalog>;
   operations(): Promise<GatewayOperation[]>;
-  call(name: string, args: Record<string, unknown>): Promise<unknown>;
+  call(name: string, args: Record<string, unknown>, options?: CallOptions): Promise<unknown>;
 };
 
 const OperationSchema = z.object({
@@ -131,7 +136,29 @@ function codeForStatus(status: number): GatewayErrorCode {
   }
 }
 
-async function errorFrom(response: Response): Promise<GatewayError> {
+/** Why a request that never reached aiku.kr failed; any other failure may have come after it did. */
+const NEVER_SENT = new Set([
+  "ECONNREFUSED",
+  "ENOTFOUND",
+  "EAI_AGAIN",
+  "EHOSTUNREACH",
+  "ENETUNREACH",
+  "UND_ERR_CONNECT_TIMEOUT",
+]);
+
+/** `fetch` says only "fetch failed"; the reason is the code of its cause. */
+const neverSent = (error: unknown) =>
+  NEVER_SENT.has((error as { cause?: { code?: string } } | null)?.cause?.code ?? "");
+
+/** The request was sent and no answer of the gateway's own came back. */
+function unanswered(problem: string, writes: boolean, status?: number): GatewayError {
+  const next = writes
+    ? "변경이 이미 저장되었을 수 있습니다. 다시 실행하기 전에 조회 도구 또는 history_list로 저장 여부를 확인하세요."
+    : "잠시 후 다시 시도하세요.";
+  return new GatewayError("OPS_UNAVAILABLE", `${problem} ${next}`, status);
+}
+
+async function errorFrom(response: Response, writes = false): Promise<GatewayError> {
   let body: unknown;
   try {
     body = await response.json();
@@ -139,6 +166,14 @@ async function errorFrom(response: Response): Promise<GatewayError> {
     body = undefined;
   }
   const parsed = ErrorBodySchema.safeParse(body);
+  // Not the gateway's words but those of what stands before it, which gave up waiting (504).
+  if (!parsed.success && response.status >= 500 && writes) {
+    return unanswered(
+      `aiku.kr이 오류를 반환했습니다 (HTTP ${response.status}).`,
+      writes,
+      response.status,
+    );
+  }
   // A 401 is about the token whatever the body says.
   const code =
     response.status === 401
@@ -219,6 +254,7 @@ export function createGateway({
   async function send(
     path: string,
     init: (bearer: string) => RequestInit,
+    writes = false,
   ): Promise<{ response: Response; bearer: string }> {
     let bearer = await token();
     for (let attempt = 0; ; attempt++) {
@@ -228,7 +264,8 @@ export function createGateway({
           ...init(bearer),
           signal: AbortSignal.timeout(timeoutMs),
         });
-      } catch {
+      } catch (error) {
+        if (!neverSent(error)) throw unanswered("aiku.kr의 응답을 받지 못했습니다.", writes);
         throw new GatewayError(
           "OPS_UNAVAILABLE",
           "aiku.kr에 연결할 수 없습니다. 잠시 후 다시 시도하세요.",
@@ -276,22 +313,26 @@ export function createGateway({
     async operations() {
       return (await catalog()).operations;
     },
-    async call(name, args) {
-      const { response } = await send(`/api/ops/${encodeURIComponent(name)}`, (bearer) => ({
-        method: "POST",
-        headers: {
-          authorization: `Bearer ${bearer}`,
-          accept: "application/json",
-          "content-type": "application/json",
-        },
-        body: JSON.stringify(args),
-      }));
-      if (!response.ok) throw await errorFrom(response);
+    async call(name, args, { writes = false } = {}) {
+      const { response } = await send(
+        `/api/ops/${encodeURIComponent(name)}`,
+        (bearer) => ({
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${bearer}`,
+            accept: "application/json",
+            "content-type": "application/json",
+          },
+          body: JSON.stringify(args),
+        }),
+        writes,
+      );
+      if (!response.ok) throw await errorFrom(response, writes);
       let body: unknown;
       try {
         body = await response.json();
       } catch {
-        throw new GatewayError("OPS_UNAVAILABLE", "aiku.kr의 응답을 해석할 수 없습니다.");
+        throw unanswered("aiku.kr의 응답을 해석할 수 없습니다.", writes);
       }
       return (body as { result?: unknown } | null)?.result ?? null;
     },

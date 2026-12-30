@@ -25,7 +25,7 @@ afterAll(() => fake.close());
 
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), "aiku-mcp-"));
-  path = credentialsPath(dir);
+  path = credentialsPath(join(dir, "aiku"));
 });
 afterEach(() => rm(dir, { recursive: true, force: true }));
 
@@ -39,14 +39,26 @@ function saved(expiresInSeconds: number): Credentials {
 }
 
 describe("configDir", () => {
-  it("is the OS config directory", () => {
+  it("is aiku in the OS config directory", () => {
     expect(configDir({ platform: "darwin", env: {}, home: "/h" })).toBe(
-      "/h/Library/Application Support",
+      "/h/Library/Application Support/aiku",
     );
-    expect(configDir({ platform: "linux", env: {}, home: "/h" })).toBe("/h/.config");
-    expect(configDir({ platform: "linux", env: { XDG_CONFIG_HOME: "/x" }, home: "/h" })).toBe("/x");
-    expect(configDir({ platform: "win32", env: { APPDATA: "C:\\A" }, home: "/h" })).toBe("C:\\A");
-    expect(credentialsPath("/c")).toBe("/c/aiku/credentials.json");
+    expect(configDir({ platform: "linux", env: {}, home: "/h" })).toBe("/h/.config/aiku");
+    expect(configDir({ platform: "linux", env: { XDG_CONFIG_HOME: "/x" }, home: "/h" })).toBe(
+      "/x/aiku",
+    );
+    expect(configDir({ platform: "win32", env: { APPDATA: "/A" }, home: "/h" })).toBe("/A/aiku");
+    expect(credentialsPath("/c/aiku")).toBe("/c/aiku/credentials.json");
+  });
+
+  it("is what AIKU_CONFIG_DIR says, as for the CLI", () => {
+    for (const platform of ["darwin", "linux", "win32"] as const) {
+      const env = { AIKU_CONFIG_DIR: "/kept", XDG_CONFIG_HOME: "/x" };
+      expect(configDir({ platform, env, home: "/h" })).toBe("/kept");
+    }
+    expect(configDir({ platform: "linux", env: { AIKU_CONFIG_DIR: "" }, home: "/h" })).toBe(
+      "/h/.config/aiku",
+    );
   });
 });
 

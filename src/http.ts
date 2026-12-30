@@ -120,7 +120,7 @@ export async function handleMcpRequest(
   let operations: Promise<GatewayOperation[]> | undefined;
   const source: OperationSource = {
     operations: () => (operations ??= gateway.operations()).catch(watch),
-    call: (name, args) => gateway.call(name, args).catch(watch),
+    call: (name, args, options) => gateway.call(name, args, options).catch(watch),
   };
 
   const server = createServer({ source });

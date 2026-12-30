@@ -7,7 +7,8 @@ import {
   type Tool,
 } from "@modelcontextprotocol/sdk/types.js";
 import packageJson from "../package.json" with { type: "json" };
-import { toGatewayError, type GatewayOperation } from "./gateway";
+import { answerText } from "./answer";
+import { toGatewayError, type CallOptions, type GatewayOperation } from "./gateway";
 import { textResult, toolsFromOperations } from "./tools";
 
 export const SERVER_VERSION: string = packageJson.version;
@@ -15,7 +16,7 @@ export const SERVER_VERSION: string = packageJson.version;
 /** Where the operations come from: the gateway, for the signed-in member. */
 export type OperationSource = {
   operations(): Promise<readonly GatewayOperation[]>;
-  call(name: string, args: Record<string, unknown>): Promise<unknown>;
+  call(name: string, args: Record<string, unknown>, options?: CallOptions): Promise<unknown>;
 };
 
 export type ServerOptions = {
@@ -28,6 +29,7 @@ const INSTRUCTIONS = [
   "모든 도구는 aiku.kr에 로그인한 회원의 권한으로 실행되며, 권한은 데이터베이스에서 검증합니다.",
   "시즌, 일정 종류, 출결, 등급, 직책, 권한, 트랙의 값은 소문자 영어 코드로 지정합니다. 예: 26-summer, seminar, excused_absent, vice_president, nlp.",
   "쓰기 도구의 결과에 warnings가 포함되면 학회의 규칙에 맞지 않는 변경입니다. 저장하기 전에 사용자에게 제시하고 동의를 받습니다.",
+  "결과에 truncated가 포함되면 목록의 일부만 반환한 것입니다. note의 안내에 따라 범위를 좁혀 다시 조회합니다.",
   "회원 또는 세션이 복수의 대상과 일치하면 도구가 요청을 거부합니다. 이 경우 사용자에게 대상을 확인합니다.",
 ].join("\n");
 
@@ -68,8 +70,11 @@ export function createServer({ source }: ServerOptions = {}): Server {
       // An operation the member may not run is still sent, so the gateway says why not.
       const op = (await source.operations()).find((one) => one.toolName === name);
       if (!op) throw new McpError(ErrorCode.InvalidParams, `존재하지 않는 도구입니다: ${name}`);
-      const result = await source.call(op.name, args);
-      return textResult(JSON.stringify(result, null, 2));
+      const dryRun = args.dry_run === true;
+      const writes = op.risk !== "read";
+      const result = await source.call(op.name, args, { writes: writes && !dryRun });
+      const takes = Object.keys(op.input.properties ?? {}).filter((arg) => arg !== "dry_run");
+      return textResult(answerText(result, { writes, dryRun, takes }));
     } catch (error) {
       if (error instanceof McpError) throw error;
       // "OPS_AMBIGUOUS: …" tells the agent whether to ask the person, fix the arguments or stop.

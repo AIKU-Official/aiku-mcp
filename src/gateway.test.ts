@@ -88,6 +88,49 @@ describe("createGateway", () => {
     expect((await refusal(gateway.operations())).code).toBe("OPS_UNAVAILABLE");
   });
 
+  it("says a write may have been kept when its answer did not come", async () => {
+    const answers: Array<[string, () => Promise<Response>]> = [
+      ["no answer in time", async () => Promise.reject(new DOMException("", "TimeoutError"))],
+      ["a dropped connection", async () => Promise.reject(new TypeError("fetch failed"))],
+      ["a page of the proxy's", async () => new Response("<html>", { status: 504 })],
+      ["an answer cut short", async () => new Response('{"result":')],
+    ];
+    for (const [name, answer] of answers) {
+      const gateway = createGateway({
+        baseUrl: "https://aiku.test",
+        token: async () => "x",
+        fetch: answer as typeof fetch,
+      });
+      const write = await refusal(gateway.call("points.adjust", {}, { writes: true }));
+      expect(write.code, name).toBe("OPS_UNAVAILABLE");
+      expect(write.detail, name).toContain("이미 저장되었을 수 있습니다");
+      const read = await refusal(gateway.call("members.find", {}));
+      expect(read.code, name).toBe("OPS_UNAVAILABLE");
+      expect(read.detail, name).not.toContain("저장");
+    }
+  });
+
+  it("knows a write that never left from one without an answer, and keeps a refusal's words", async () => {
+    // A gateway that has just gone, so nothing listens on its port.
+    const gone = await startFakeGateway();
+    await gone.close();
+    const offline = createGateway({ baseUrl: gone.url, token: async () => "x" });
+    const refused = createGateway({
+      baseUrl: "https://aiku.test",
+      token: async () => "x",
+      fetch: async () =>
+        Response.json({ error: { code: "OPS_UNAVAILABLE", detail: "거부" } }, { status: 503 }),
+    });
+    for (const [gateway, words] of [
+      [offline, "연결할 수 없습니다"],
+      [refused, "거부"],
+    ] as const) {
+      const error = await refusal(gateway.call("points.adjust", {}, { writes: true }));
+      expect(error.detail).toContain(words);
+      expect(error.detail).not.toContain("저장되었을");
+    }
+  });
+
   it("tries once more with a fresh token when the first is refused", async () => {
     const stale = fake.issue(FAKE_ACTORS.member).access_token;
     const fresh = fake.issue(FAKE_ACTORS.member).access_token;

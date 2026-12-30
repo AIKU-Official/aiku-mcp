@@ -1,5 +1,5 @@
 // The sign-in that `aiku login` keeps on this computer, shared by the CLI and the stdio server:
-// `<config dir>/aiku/credentials.json`, mode 0600. The access token is refreshed with the
+// `credentials.json` in its config directory, mode 0600. The access token is refreshed with the
 // refresh grant when under a minute remains, and the file is rewritten atomically.
 import { randomBytes } from "node:crypto";
 import { chmod, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
@@ -25,7 +25,10 @@ export const REFRESH_MARGIN_MS = 60_000;
 
 export const LOGIN_HINT = "터미널에서 `aiku login`을 실행하세요.";
 
-/** The OS config directory: Application Support on macOS, XDG on Linux, %APPDATA% on Windows. */
+/**
+ * Where the CLI keeps its files: `aiku` in the OS config directory (Application Support on
+ * macOS, XDG on Linux, %APPDATA% on Windows), or the whole path AIKU_CONFIG_DIR gives.
+ */
 export function configDir({
   platform = process.platform,
   env = process.env,
@@ -35,13 +38,14 @@ export function configDir({
   env?: Record<string, string | undefined>;
   home?: string;
 } = {}): string {
-  if (platform === "darwin") return join(home, "Library", "Application Support");
-  if (platform === "win32") return env.APPDATA || join(home, "AppData", "Roaming");
-  return env.XDG_CONFIG_HOME || join(home, ".config");
+  if (env.AIKU_CONFIG_DIR) return env.AIKU_CONFIG_DIR;
+  if (platform === "darwin") return join(home, "Library", "Application Support", "aiku");
+  if (platform === "win32") return join(env.APPDATA || join(home, "AppData", "Roaming"), "aiku");
+  return join(env.XDG_CONFIG_HOME || join(home, ".config"), "aiku");
 }
 
 export function credentialsPath(dir: string = configDir()): string {
-  return join(dir, "aiku", "credentials.json");
+  return join(dir, "credentials.json");
 }
 
 function isCredentials(value: unknown): value is Credentials {

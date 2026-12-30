@@ -52,6 +52,32 @@ describe("createServer", () => {
     expect(JSON.parse(text(result))).toEqual({ found: 1 });
   });
 
+  it("says of a call whether it keeps a change, and cuts a long answer", async () => {
+    const calls: unknown[] = [];
+    const write = { ...operations.find((op) => op.name === "talks.files_add")!, allowed: true };
+    const client = await connect({
+      source: {
+        operations: async () => [operations[0]!, write],
+        call: async (name, args, options) => {
+          calls.push([name, args.dry_run, options?.writes]);
+          return { rows: Array.from({ length: 5_000 }, () => "회원 이름") };
+        },
+      },
+    });
+    const ask = async (name: string, args: Record<string, unknown>) =>
+      JSON.parse(text(await client.callTool({ name, arguments: args }))) as {
+        truncated: { note: string };
+      };
+    expect((await ask("members_find", { query: "회원" })).truncated.note).toContain(": query.");
+    await ask("talks_files_add", { dry_run: true });
+    await ask("talks_files_add", { dry_run: false });
+    expect(calls).toEqual([
+      ["members.find", undefined, false],
+      ["talks.files_add", true, false],
+      ["talks.files_add", false, true],
+    ]);
+  });
+
   it("reports a refusal as a tool error that starts with its code", async () => {
     const client = await connect({
       source: source(async () => {

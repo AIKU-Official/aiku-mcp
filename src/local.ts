@@ -65,6 +65,6 @@ export async function localSource({
   };
   return {
     operations: () => gateway.operations().catch(explain),
-    call: (name, args) => gateway.call(name, args).catch(explain),
+    call: (name, args, options) => gateway.call(name, args, options).catch(explain),
   };
 }
