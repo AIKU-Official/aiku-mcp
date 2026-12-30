@@ -28,7 +28,7 @@ export const FAKE_OPERATIONS: FakeOperation[] = [
       required: ["query"],
       additionalProperties: false,
     },
-    levels: ["root", "president", "tech", "recruiting", "general"],
+    levels: ["root", "presidency", "tech", "recruiting", "general"],
     run: (args) => {
       if (typeof args.query !== "string" || !args.query) {
         throw new FakeRefusal(400, "OPS_INVALID_ARGS", "query를 적어 주세요.");
@@ -52,7 +52,7 @@ export const FAKE_OPERATIONS: FakeOperation[] = [
       properties: { member: { type: "string" }, points: { type: "integer" } },
       required: ["member", "points"],
     },
-    levels: ["root", "president"],
+    levels: ["root", "presidency"],
     run: () => ({ proposal: "p-1" }),
   },
   {
@@ -87,7 +87,7 @@ export const FAKE_OPERATIONS: FakeOperation[] = [
       additionalProperties: false,
     },
     uploads: [{ arg: "files", many: true, kind: "pdf" }],
-    levels: ["root", "president"],
+    levels: ["root", "presidency"],
     run: (args) => {
       const files = (args.files ?? []) as Array<{ name: string; bytes: number; path?: string }>;
       if (args.dry_run) {
@@ -126,7 +126,7 @@ export class FakeRefusal extends Error {
 }
 
 export const FAKE_ACTORS = {
-  president: { id: "a-1", name: "테스트 회장", generation: "9기", level: "president" },
+  president: { id: "a-1", name: "테스트 회장", generation: "9기", level: "presidency" },
   member: { id: "a-2", name: "테스트 회원", generation: "9기", level: "general" },
 } satisfies Record<string, Actor>;
 
