@@ -28,7 +28,7 @@ export const FAKE_OPERATIONS: FakeOperation[] = [
       required: ["query"],
       additionalProperties: false,
     },
-    levels: ["root", "presidency", "tech", "recruiting", "general"],
+    levels: ["root", "presidency", "tech", "general"],
     run: (args) => {
       if (typeof args.query !== "string" || !args.query) {
         throw new FakeRefusal(400, "OPS_INVALID_ARGS", "query를 적어 주세요.");
